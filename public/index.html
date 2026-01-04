@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Supersonic Chat</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #0f0f0f;
+    color: #fff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+}
+
+.box {
+    width: 380px;
+    background: #181818;
+    padding: 15px;
+    border-radius: 10px;
+}
+
+h2 {
+    text-align: center;
+    margin: 0 0 10px 0;
+}
+
+#room-code {
+    text-align: center;
+    font-size: 12px;
+    color: #9ca3af;
+    margin-bottom: 8px;
+}
+
+input, textarea, button {
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 8px;
+    border-radius: 6px;
+    border: none;
+    font-size: 14px;
+}
+
+input, textarea {
+    background: #222;
+    color: #fff;
+    resize: none;
+}
+
+button {
+    background: #3b82f6;
+    color: #fff;
+    cursor: pointer;
+}
+
+#chat-screen {
+    display: none;
+}
+
+#messages {
+    height: 260px;
+    overflow-y: auto;
+    background: #111;
+    padding: 10px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+}
+
+/* MESSAGE WRAPPER */
+.message {
+    margin-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+}
+
+.message.me {
+    align-items: flex-start;
+}
+
+.message.other {
+    align-items: flex-end;
+}
+
+/* USERNAME */
+.username {
+    font-size: 11px;
+    color: #9ca3af;
+    margin-bottom: 2px;
+}
+
+/* BUBBLE */
+.bubble {
+    max-width: 75%;
+    padding: 8px 10px;
+    border-radius: 10px;
+    word-wrap: break-word;
+    white-space: pre-wrap;
+    font-size: 13px;
+}
+
+.me .bubble {
+    background: #2563eb;
+    border-bottom-left-radius: 2px;
+}
+
+.other .bubble {
+    background: #333;
+    border-bottom-right-radius: 2px;
+}
+
+.system {
+    text-align: center;
+    font-size: 12px;
+    color: #aaa;
+    margin: 6px 0;
+}
+</style>
+</head>
+
+<body>
+
+<!-- JOIN -->
+<div class="box" id="join-screen">
+    <h2>🚀 Supersonic Chat</h2>
+    <input id="username" placeholder="Nama panggilan">
+    <input id="room" placeholder="Kode room (A057)">
+    <button onclick="joinRoom()">Masuk</button>
+</div>
+
+<!-- CHAT -->
+<div class="box" id="chat-screen">
+    <h2>💬 Chat Room</h2>
+    <div id="room-code"></div>
+    <div id="messages"></div>
+    <div id="typing" style="font-size:12px;color:#9ca3af;margin-bottom:6px;display:none;">
+    sedang mengetik...
+</div>
+
+    <textarea id="message" rows="2" placeholder="Ketik pesan..."></textarea>
+    <button onclick="sendMessage()">Kirim</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+
+let myUsername = "";
+let myRoom = "";
+
+const joinScreen = document.getElementById("join-screen");
+const chatScreen = document.getElementById("chat-screen");
+const messages = document.getElementById("messages");
+const messageInput = document.getElementById("message");
+const roomCode = document.getElementById("room-code");
+const typingIndicator = document.getElementById("typing");
+let typingTimeout;
+
+function joinRoom() {
+    const username = document.getElementById("username").value.trim();
+    const room = document.getElementById("room").value.trim();
+
+    if (!username || !room) {
+        alert("Nama dan kode room wajib diisi");
+        return;
+    }
+
+    myUsername = username;
+    myRoom = room;
+
+    socket.emit("join-room", { username, room });
+
+    roomCode.textContent = `Room Code: ${room}`;
+
+    joinScreen.style.display = "none";
+    chatScreen.style.display = "block";
+    messageInput.focus();
+}
+
+function sendMessage() {
+    const text = messageInput.value.trim();
+    if (!text) return;
+
+    socket.emit("chat-message", text);
+    messageInput.value = "";
+}
+
+// ENTER = SEND | SHIFT + ENTER = NEW LINE
+messageInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+        socket.emit("stop-typing");
+        return;
+    }
+
+    socket.emit("typing");
+
+    clearTimeout(typingTimeout);
+    typingTimeout = setTimeout(() => {
+        socket.emit("stop-typing");
+    }, 800);
+});
+
+
+socket.on("chat", data => {
+    const wrapper = document.createElement("div");
+    wrapper.classList.add("message");
+
+    const username = document.createElement("div");
+    username.className = "username";
+    username.textContent = data.user;
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = data.message;
+
+    if (data.user === myUsername) {
+        wrapper.classList.add("me");
+    } else {
+        wrapper.classList.add("other");
+    }
+
+    wrapper.appendChild(username);
+    wrapper.appendChild(bubble);
+    messages.appendChild(wrapper);
+
+    messages.scrollTop = messages.scrollHeight;
+});
+
+socket.on("typing", (username) => {
+    typingIndicator.textContent = `${username} sedang mengetik...`;
+    typingIndicator.style.display = "block";
+});
+
+socket.on("stop-typing", () => {
+    typingIndicator.style.display = "none";
+});
+
+
+socket.on("system", msg => {
+    const div = document.createElement("div");
+    div.className = "system";
+    div.textContent = msg;
+    messages.appendChild(div);
+    messages.scrollTop = messages.scrollHeight;
+});
+
+socket.on("room-full", () => {
+    alert("❌ Room sudah penuh");
+    location.reload();
+});
+</script>
+
+</body>
+</html>
